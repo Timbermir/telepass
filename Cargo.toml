@@ -1,21 +1,36 @@
 [package]
 name = "telepass"
-version = "1.1.1"
+version = "2.0.0"
 license = "MIT"
 edition = "2024"
 description = "Telegram Mini App init data validation and parsing"
+homepage = "https://github.com/Timbermir/telepass"
 repository = "https://github.com/Timbermir/telepass"
+keywords = ["telegram", "mini-app", "init-data", "hmac", "ed25519"]
+categories = ["authentication", "web-programming"]
+exclude = ["/rust-toolchain.toml", "/rustfmt.toml"]
+
+[package.metadata.docs.rs]
+all-features = true
 
 [dependencies]
-hex = { version = "0.4.3" }
-hmac = { version = "0.13.0" }
-sha2 = { version = "0.11.0" }
-serde = { version = "1.0.228", features = ["derive"] }
-serde_json = { version = "1.0.149" }
-serde_urlencoded = { version = "0.7.1" }
-thiserror = { version = "2.0.18" }
-utoipa = { version = "5.4.0", optional = true }
+base64 = { version = "0.23.1", optional = true }
+const-hex = { version = "1.20.0" }
+ed25519-dalek = { version = "3.0.0", optional = true }
+hmac = { version = "0.13.0", optional = true }
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = { version = "1.0.157" }
+serde_with = { version = "3.25.0", default-features = false, features = ["macros", "time_0_3"] }
+sha2 = { version = "0.11.3", optional = true }
+thiserror = { version = "2.0.21" }
+time = { version = "0.3.55" }
+url = { version = "2.5.9", features = ["serde"] }
+utoipa = { version = "6.0.0", features = ["url"], optional = true }
+
+[dev-dependencies]
+insta = { version = "1.49.0", features = ["json", "redactions"] }
 
 [features]
-default = []
+hmac = ["dep:hmac", "dep:sha2"]
+ed25519 = ["dep:base64", "dep:ed25519-dalek"]
 utoipa = ["dep:utoipa"]

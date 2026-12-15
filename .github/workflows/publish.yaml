@@ -16,7 +16,11 @@ jobs:
       - uses: Swatinem/rust-cache@v2
 
       - name: Run tests
-        run: cargo test
+        run: |
+          cargo check
+          cargo test --features hmac
+          cargo test --features ed25519
+          cargo test --all-features
 
   format:
     name: Format
