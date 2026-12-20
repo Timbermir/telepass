@@ -1,12 +1,12 @@
 [package]
 name = "telepass"
-version = "2.0.0"
+version = "2.1.0"
 license = "MIT"
 edition = "2024"
-description = "Telegram Mini App init data validation and parsing"
+description = "Telegram Mini App and Web App initData validation with HMAC-SHA256 or Ed25519, parsing and HMAC signing"
 homepage = "https://github.com/Timbermir/telepass"
 repository = "https://github.com/Timbermir/telepass"
-keywords = ["telegram", "mini-app", "init-data", "hmac", "ed25519"]
+keywords = ["telegram", "mini-app", "webapp", "init-data", "ed25519"]
 categories = ["authentication", "web-programming"]
 exclude = ["/rust-toolchain.toml", "/rustfmt.toml"]
 
@@ -15,7 +15,7 @@ all-features = true
 
 [dependencies]
 base64 = { version = "0.23.1", optional = true }
-const-hex = { version = "1.20.0" }
+const-hex = { version = "1.20.0", optional = true }
 ed25519-dalek = { version = "3.0.0", optional = true }
 hmac = { version = "0.13.0", optional = true }
 serde = { version = "1.0.230", features = ["derive"] }
@@ -31,6 +31,6 @@ utoipa = { version = "6.0.0", features = ["url"], optional = true }
 insta = { version = "1.49.0", features = ["json", "redactions"] }
 
 [features]
-hmac = ["dep:hmac", "dep:sha2"]
-ed25519 = ["dep:base64", "dep:ed25519-dalek"]
+hmac = ["dep:const-hex", "dep:hmac", "dep:sha2"]
+ed25519 = ["dep:base64", "dep:const-hex", "dep:ed25519-dalek"]
 utoipa = ["dep:utoipa"]

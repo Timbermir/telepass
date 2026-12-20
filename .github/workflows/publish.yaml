@@ -17,7 +17,7 @@ jobs:
 
       - name: Run tests
         run: |
-          cargo check
+          cargo test
           cargo test --features hmac
           cargo test --features ed25519
           cargo test --all-features

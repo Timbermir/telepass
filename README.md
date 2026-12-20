@@ -1,7 +1,7 @@
 <h1 align="center"><code>telepass</code></h1>
 
 <p align="center">
-  <strong>Verify Telegram Mini App launch data in Rust</strong>
+  <strong>Verify, parse and sign Telegram Mini App launch data in Rust</strong>
 </p>
 
 <p align="center">
@@ -26,8 +26,9 @@ verify launches, use Ed25519 and keep the token out of that service.
 Both methods check the launch time and return the same `InitData` type. HMAC verifies the `hash` using your bot
 token. Ed25519 verifies the `signature` using Telegram’s public key, which Telepass includes.
 
-Telepass 2 has **no default features**. Enable either verifier or both. The optional `utoipa` feature adds OpenAPI
-schemas.
+Telepass 2.1 has **no default features**. [Parsing](#parse-without-verification) works out of the box.
+Enable either verifier or both. The `hmac` feature also supports [signing test data](#sign-hmac-test-data).
+The optional `utoipa` feature adds OpenAPI schemas.
 
 ## HMAC
 
@@ -86,11 +87,57 @@ a [user](https://core.telegram.org/bots/webapps#webappinitdata).
 **Five minutes is an example.** Choose a maximum age for your app. Telepass rejects future timestamps. If a launch
 should work only once, your server needs to track which launches it has accepted.
 
+## Parse without verification
+
+`InitData::parse_unverified` is available with no Cargo features. It decodes the query and parses Telegram's
+field types, including a required `auth_date`. It preserves any supplied `hash` or `signature` without checking
+either proof or the age of the launch. Use it for inspecting data. For sign-in, call a verifier on the original
+query.
+
+```rust
+use telepass::{InitData, TelepassResult};
+
+fn main() -> TelepassResult {
+    let data = InitData::parse_unverified("auth_date=1700000000&start_param=007")?;
+    assert_eq!(data.start_param.as_deref(), Some("007"));
+    Ok(())
+}
+```
+
+## Sign HMAC test data
+
+Enable `hmac` for tests or local development. Supply a URL-encoded query with
+`auth_date` and no `hash`. Telepass appends the hash to the original query. Use a dedicated test token and
+only sign data you control.
+
+```toml
+[dev-dependencies]
+telepass = { version = "2.1", features = ["hmac"] }
+time = "0.3"
+```
+
+```rust
+use telepass::{InitData, TelepassResult};
+use time::{Duration, OffsetDateTime};
+
+fn main() -> TelepassResult {
+    let token = "telepass-test";
+    let now = OffsetDateTime::now_utc().unix_timestamp();
+    let raw = format!("auth_date={now}&query_id=0007");
+    let signed = InitData::sign_hmac(&raw, token)?;
+    let launch = InitData::verify_hmac(&signed, token, Duration::minutes(5))?;
+    assert_eq!(launch.query_id.as_deref(), Some("0007"));
+    Ok(())
+}
+```
+
+Telegram holds the Ed25519 private key. A bot token can generate HMAC hashes only.
+
 ## Inside `InitData`
 
-Need a display name, a chat, or a deep link parameter? Keep the [
-`InitData`](https://docs.rs/telepass/latest/telepass/struct.InitData.html) returned by the verifier. Each method
-populates only the proof it verified.
+Need a display name, a chat, or a deep link parameter? Keep the
+[`InitData`](https://docs.rs/telepass/latest/telepass/struct.InitData.html) returned by the verifier. Each verifier
+populates only the proof it checked.
 
 | Field                 | Rust type          | What it contains                                            |
 |-----------------------|--------------------|-------------------------------------------------------------|
@@ -104,4 +151,4 @@ populates only the proof it verified.
 
 ---
 
-[API reference](https://docs.rs/telepass) · [Telegram Mini Apps](https://core.telegram.org/bots/webapps) · [MIT license](LICENSE)
+[API reference](https://docs.rs/telepass) · [Telegram Mini Apps](https://core.telegram.org/bots/webapps) · [MIT license](https://github.com/Timbermir/telepass/blob/HEAD/LICENSE)

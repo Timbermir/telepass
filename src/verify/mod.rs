@@ -14,6 +14,36 @@ use crate::{ChatType, InitData, TelepassError, TelepassResult};
 type Fields = BTreeMap<String, String>;
 
 impl InitData {
+    /// Decodes the raw URL-encoded launch query without checking its age or
+    /// signature.
+    ///
+    /// Available without Cargo features. The returned fields, including any
+    /// `hash` and `signature`, are untrusted. Use this for inspection only.
+    ///
+    /// # Examples
+    ///
+    /// ```rust
+    /// use telepass::InitData;
+    ///
+    /// let launch = InitData::parse_unverified("auth_date=1700000000&start_param=007")?;
+    /// assert_eq!(launch.start_param.as_deref(), Some("007"));
+    /// # Ok::<(), telepass::TelepassError>(())
+    /// ```
+    ///
+    /// # Errors
+    ///
+    /// Returns [`TelepassError::AuthDateMissing`] or
+    /// [`TelepassError::AuthDateInvalid`] for a missing or invalid
+    /// `auth_date`, and [`TelepassError::UnexpectedFormat`] for duplicate
+    /// keys or malformed fields.
+    pub fn parse_unverified(raw: &str) -> TelepassResult<Self> {
+        let mut fields = decode(raw)?;
+        let date = auth_date(&fields)?;
+        let hash = fields.remove("hash");
+        let signature = fields.remove("signature");
+        Self::from_fields(fields, date, hash, signature)
+    }
+
     fn from_fields(
         mut fields: Fields,
         authentication_date: OffsetDateTime,
@@ -44,19 +74,11 @@ impl InitData {
     }
 }
 
-fn json<T: DeserializeOwned>(value: Option<&String>) -> serde_json::Result<Option<T>> {
-    value.map(|value| serde_json::from_str(value)).transpose()
+fn json<T: DeserializeOwned>(value: Option<&String>) -> TelepassResult<Option<T>> {
+    Ok(value.map(|value| serde_json::from_str(value)).transpose()?)
 }
 
-fn parse(
-    raw: &str,
-    max_age: Duration,
-    proof: &str
-) -> TelepassResult<(Fields, OffsetDateTime, String)> {
-    if max_age.is_negative() {
-        return Err(TelepassError::InvalidMaxAge);
-    }
-
+fn decode(raw: &str) -> TelepassResult<Fields> {
     let mut fields = BTreeMap::new();
     for (name, value) in form_urlencoded::parse(raw.as_bytes()) {
         if name.is_empty()
@@ -68,12 +90,32 @@ fn parse(
         }
     }
 
+    Ok(fields)
+}
+
+fn auth_date(fields: &Fields) -> TelepassResult<OffsetDateTime> {
+    let date = fields.get("auth_date").ok_or(TelepassError::AuthDateMissing)?.parse::<i64>()?;
+    if date < 0 {
+        return Err(TelepassError::AuthDateInvalid);
+    }
+    Ok(OffsetDateTime::from_unix_timestamp(date)?)
+}
+
+#[cfg(any(feature = "hmac", feature = "ed25519"))]
+fn parse(
+    raw: &str,
+    max_age: Duration,
+    proof: &str
+) -> TelepassResult<(Fields, OffsetDateTime, String)> {
+    if max_age.is_negative() {
+        return Err(TelepassError::InvalidMaxAge);
+    }
+    let mut fields = decode(raw)?;
     let proof =
         fields.remove(proof).filter(|value| !value.is_empty()).ok_or(TelepassError::SignMissing)?;
-    let date = fields.get("auth_date").ok_or(TelepassError::AuthDateMissing)?.parse::<i64>()?;
-    let authentication_date = OffsetDateTime::from_unix_timestamp(date)?;
+    let authentication_date = auth_date(&fields)?;
     let age = OffsetDateTime::now_utc() - authentication_date;
-    if date < 0 || age.is_negative() {
+    if age.is_negative() {
         return Err(TelepassError::AuthDateInvalid);
     }
     if age > max_age {
@@ -82,6 +124,7 @@ fn parse(
     Ok((fields, authentication_date, proof))
 }
 
+#[cfg(any(feature = "hmac", feature = "ed25519"))]
 fn check_string(fields: &Fields) -> String {
     let mut message = String::new();
     for (name, value) in fields {
